@@ -143,7 +143,17 @@ function parseBody(req) {
 }
 
 const server = http.createServer(async (req, res) => {
-    const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
+    // Host 头畸形（扫描器/坏客户端，如 "81.69.185.91:x"）时 new URL 抛 TypeError。
+    // 这里在 async handler 里且位于 try 之外，未捕获会变成未处理的 rejection，
+    // Node 直接退出进程（run/processdown.log 里的 "Invalid URL" 崩溃）。降级 400。
+    let parsedUrl;
+    try {
+        parsedUrl = new URL(req.url, `http://${req.headers.host}`);
+    } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Bad Request', message: 'Invalid request URL' }));
+        return;
+    }
 
     // Log request
     logger.debug(`${req.method} ${parsedUrl.pathname}`);
