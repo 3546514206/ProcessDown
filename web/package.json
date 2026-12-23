@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server/index.js",
     "dev": "node src/server/index.js",
-    "test": "node --test tests/unit/"
+    "test": "node --test \"tests/unit/*.test.js\""
   },
   "keywords": [
     "mermaid",

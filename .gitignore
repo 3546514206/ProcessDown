@@ -1,7 +1,15 @@
+# 本地/IDE
 /.idea/
-/.env
+/.DS_Store
 /.trae/
 /.http/
-/node_modules/
-/run/
 /.claude/
+
+# web（Node.js 版本）
+/web/.env
+/web/node_modules/
+/web/run/
+/web/.claude/
+
+# desktop（Rust/Tauri 版本，预留）
+/desktop/target/
