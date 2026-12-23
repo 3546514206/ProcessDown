@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with the Node.js Web version under `web/`. 仓库根目录的 `CLAUDE.md` 说明整体布局；本目录下的命令与路径均相对 `web/`。
+本文件是 `web/` 目录（Node.js Web 版本）的开发说明：架构、约定与坑。仓库根目录的 `AGENTS.md` 说明整体布局；本目录下的命令与路径均相对 `web/`。
 
 ## 常用命令
 

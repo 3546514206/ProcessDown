@@ -12,7 +12,7 @@
  * 无需转换；其他类型全部需要走这一步。
  *
  * 设计要点：
- * - 纯 regex + 字符串处理：避免引入 @xmldom/xmldom 等新依赖（CLAUDE.md 强调简单
+ * - 纯 regex + 字符串处理：避免引入 @xmldom/xmldom 等新依赖（AGENTS.md 强调简单
  *   至上，npm install 会污染 package.json 与 lockfile）；regex 匹配
  *   `<foreignObject>...</foreignObject>` 非贪婪块，对 vendored mermaid 11.16.1
  *   的固定输出结构可靠

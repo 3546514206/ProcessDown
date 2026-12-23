@@ -7,7 +7,7 @@
 > **已知风险**：
 > - v11 SVG 可能含更复杂内联样式（v11 多 theme + CSS variables）
 > - `resvg` 对部分 CSS variables 解析有限
-> - 中文字体归一化（`normalizeFontFamily`）在 v11 仍工作（CLAUDE.md 强调纯文本节点）
+> - 中文字体归一化（`normalizeFontFamily`）在 v11 仍工作（AGENTS.md 强调纯文本节点）
 > - HTML 标签 `<b>` `<i>` 等不被 resvg 渲染（system.txt 禁止）
 >
 > **执行方式**：

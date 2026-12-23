@@ -313,7 +313,7 @@ function attrOf(tag, name) {
 ```
 
 - `L32-36`：从属性块字符串里取某个属性值。
-  - 不走 `new DOMParser()` 是因为**纯字符串处理避免依赖**（CLAUDE.md 强调简单至上）——Node 标准库没 DOMParser。
+  - 不走 `new DOMParser()` 是因为**纯字符串处理避免依赖**（AGENTS.md 强调简单至上）——Node 标准库没 DOMParser。
   - **只匹配双引号** `="..."`。SVG 属性标准是双引号，mermaid 不会用单引号。
   - 找不到返回 `null`，调用方自行处理（`|| '0'` / `|| 'Arial'` 等兜底）。
 
@@ -687,7 +687,7 @@ function convertForeignObjectToText(svgString) {
 
 #### 3.3 测试覆盖
 
-- `tests/unit/` 下没有针对 `svgForeignObjectToText` 的单测（CLAUDE.md 测试约定一节没列它）。**核心几何算法是经验值 + 公式**，缺单测意味着回归只能靠 `tests/export.test.js` 的人眼渲染——肉眼对 0.5px 偏差基本看不出。
+- `tests/unit/` 下没有针对 `svgForeignObjectToText` 的单测（AGENTS.md 测试约定一节没列它）。**核心几何算法是经验值 + 公式**，缺单测意味着回归只能靠 `tests/export.test.js` 的人眼渲染——肉眼对 0.5px 偏差基本看不出。
 - 端到端测试 `tests/manual/visio-export.md` 里有几何核对项，但**不是自动化**。
 - **建议**：写一组 fixture（已知 mermaid 11.16.1 输出的 `flowchart` / `stateDiagram-v2` / `classDiagram` 各自截一段 SVG 字符串）走 `convertForeignObjectToText`，断言输出包含预期数量的 `<text>` / `<tspan>`、位置在 ±1px 容忍内。20 行代码。
 

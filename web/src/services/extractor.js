@@ -45,7 +45,7 @@ function extractMermaidCode(text) {
     }
 
     // Try to find flowchart/sequenceDiagram/etc. keywords (covers all v9-v11 supported diagrams)
-    // 关键字清单与 isMermaidCode 模式保持一致（CLAUDE.md 硬约束"三处同步"），
+    // 关键字清单与 isMermaidCode 模式保持一致（AGENTS.md 硬约束"三处同步"），
     // 注意 cynefin-beta 比 cynefin 长，必须先放长关键字再放短关键字以免被短前缀截断。
     // sankey/xychart/block/packet 在 11.16.1 已 stabilize：bare 与 -beta 均合法，
     // 用 (?:-beta)? 同时接受两种写法。architecture/radar/venn/treeView/cynefin 仍强制 -beta。
@@ -98,7 +98,7 @@ function stripFrontmatter(code) {
  * Check if text looks like Mermaid code
  *
  * 模式清单与 DESIGN §4.3 对齐：覆盖 mermaid 11.16.1 全部 20 种新图 + 原 10 种 v9 图。
- * 优先级与 system.txt 一致；CLAUDE.md "新增 Mermaid 图表类型时需同步三处" 硬约束。
+ * 优先级与 system.txt 一致；AGENTS.md "新增 Mermaid 图表类型时需同步三处" 硬约束。
  *
  * beta 后缀语义（11.16.1 实测）：
  * - sankey/xychart/block/packet 已 stabilize，bare 与 -beta 均合法，用 (?:-beta)? 双接受。

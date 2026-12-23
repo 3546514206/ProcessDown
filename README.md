@@ -12,7 +12,7 @@ ProcessDown/
 ```
 
 - Web 版本的使用、配置、API 与架构说明见 [web/README.md](web/README.md)。
-- 开发约定见 [web/CLAUDE.md](web/CLAUDE.md)。
+- 开发约定见 [web/AGENTS.md](web/AGENTS.md)。
 
 ## 快速开始（Web）
 

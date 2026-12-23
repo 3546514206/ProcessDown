@@ -67,7 +67,7 @@ async function exportVisio() {
 - **当前源码的取处**：不从画布 SVG 反推，直接取最新 diagram 源码（最新一轮代码面板 / `lastMermaid` 同源，即 diagram.json 的内容），和"查看此图"渲染的是同一份。
 - **配置恢复**：`mermaid.initialize` 是全局单例深合并，改了不还就会污染后续画布渲染（主题等）。用 `getConfig()` 存、try/finally 里还；若 getConfig 路径有问题，退路是复用现有 `reinitMermaid` 的初始化参数（components.js 里主题切换已有同样先例）。
 
-### 3. CLAUDE.md 补一段
+### 3. AGENTS.md 补一段
 
 记录 vendored 新文件、导出链路、以及"库只吃 htmlLabels:false 的 SVG"这个坑，防止将来有人直接把画布 SVG 喂进去。
 
@@ -91,7 +91,7 @@ async function exportVisio() {
 
 ## 工作量
 
-vendor 文件落位 + export.js 约 100 行 + CLAUDE.md 三行 + 浏览器端验证，一个会话内做完。
+vendor 文件落位 + export.js 约 100 行 + AGENTS.md 三行 + 浏览器端验证，一个会话内做完。
 
 ## 二期展望（不在本期内）
 
