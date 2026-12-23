@@ -4,6 +4,7 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 // Required environment variables for LLM configuration
@@ -11,6 +12,19 @@ const REQUIRED_ENV_VARS = [
     'LLM_API_BASE_URL',
     'LLM_API_KEY',
     'LLM_MODEL'
+];
+
+// 用户级设置文件：~/.processdown/settings.json（隐藏目录，首次保存时创建）。
+// web 与 desktop 共用同一文件与字段名，在任一入口保存后另一端重启/刷新即可读到。
+const USER_SETTINGS_DIR = path.join(os.homedir(), '.processdown');
+const USER_SETTINGS_PATH = path.join(USER_SETTINGS_DIR, 'settings.json');
+
+// LLM 三项配置：json 是设置文件里的字段名，config 是运行期 config.llm 的键，
+// env 是对应的环境变量名。
+const LLM_FIELDS = [
+    { json: 'base_url', config: 'baseUrl', env: 'LLM_API_BASE_URL' },
+    { json: 'api_key', config: 'apiKey', env: 'LLM_API_KEY' },
+    { json: 'model', config: 'model', env: 'LLM_MODEL' }
 ];
 
 // Optional environment variables
@@ -27,9 +41,66 @@ const OPTIONAL_ENV_VARS = [
 ];
 
 /**
+ * 读取 ~/.processdown/settings.json 中的 LLM 设置（仅用户自己保存的覆盖项，
+ * 缺省字段返回空串表示没有覆盖）。文件缺失/损坏时按无用户设置处理。
+ */
+function readUserLlmSettings() {
+    const empty = { base_url: '', api_key: '', model: '' };
+    try {
+        if (!fs.existsSync(USER_SETTINGS_PATH)) return empty;
+        const data = JSON.parse(fs.readFileSync(USER_SETTINGS_PATH, 'utf-8'));
+        const llm = data && typeof data === 'object' && data.llm && typeof data.llm === 'object' ? data.llm : {};
+        for (const f of LLM_FIELDS) {
+            if (typeof llm[f.json] === 'string') empty[f.json] = llm[f.json];
+        }
+    } catch (e) {
+        console.warn('Warning: Could not read user settings:', e.message);
+    }
+    return empty;
+}
+
+/**
+ * 写入用户保存的 LLM 覆盖项。字段值为空串表示清除该字段的覆盖（回落到 .env/环境变量）。
+ * 保留 settings.json 中不认识的顶层键与 llm 键，避免覆盖未来新增的配置。
+ */
+function writeUserLlmSettings(patch) {
+    let root = {};
+    try {
+        if (fs.existsSync(USER_SETTINGS_PATH)) {
+            const parsed = JSON.parse(fs.readFileSync(USER_SETTINGS_PATH, 'utf-8'));
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) root = parsed;
+        }
+    } catch (e) {
+        console.warn('Warning: Could not parse user settings, overwriting:', e.message);
+    }
+    const llm = root.llm && typeof root.llm === 'object' && !Array.isArray(root.llm)
+        ? { ...root.llm }
+        : {};
+    for (const f of LLM_FIELDS) {
+        if (!(f.json in patch)) continue;
+        const value = typeof patch[f.json] === 'string' ? patch[f.json].trim() : '';
+        if (value) {
+            llm[f.json] = value;
+        } else {
+            delete llm[f.json];
+        }
+    }
+    root.llm = llm;
+    fs.mkdirSync(USER_SETTINGS_DIR, { recursive: true, mode: 0o700 });
+    // 先写临时文件再改名，避免写到一半被中断把设置文件留成半截 JSON。
+    const tmp = USER_SETTINGS_PATH + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(root, null, 2) + '\n', { encoding: 'utf-8', mode: 0o600 });
+    fs.renameSync(tmp, USER_SETTINGS_PATH);
+    return readUserLlmSettings();
+}
+
+/**
  * Load .env file if it exists
+ * 返回解析出的 .env 键值表（供 LLM 配置按 .env > 环境变量的优先级取值）；
+ * 同时仍按原约定只把缺失的键填入 process.env（其它配置项维持环境变量优先）。
  */
 function loadEnvFile() {
+    const envVars = {};
     const envPath = path.join(process.cwd(), '.env');
     if (fs.existsSync(envPath)) {
         const envContent = fs.readFileSync(envPath, 'utf-8');
@@ -51,11 +122,13 @@ function loadEnvFile() {
                 value = value.slice(1, -1);
             }
 
+            envVars[key] = value;
             if (!process.env[key]) {
                 process.env[key] = value;
             }
         }
     }
+    return envVars;
 }
 
 /**
@@ -81,26 +154,32 @@ function envInt(name, fallback) {
 }
 
 /**
- * Validate required environment variables
+ * Validate required LLM configuration.
+ * 缺配置只告警不退出：现在可以在界面右上角“设置”里补填 LLM 三项配置，
+ * 服务必须先启动起来才能打开设置页。
  */
-function validateConfig() {
-    const missing = REQUIRED_ENV_VARS.filter(function(v) {
-        return !process.env[v];
-    });
+function validateConfig(values) {
+    const effective = values || {
+        baseUrl: process.env.LLM_API_BASE_URL,
+        apiKey: process.env.LLM_API_KEY,
+        model: process.env.LLM_MODEL
+    };
+    const missing = [];
+    if (!effective.baseUrl) missing.push('LLM_API_BASE_URL');
+    if (!effective.apiKey) missing.push('LLM_API_KEY');
+    if (!effective.model) missing.push('LLM_MODEL');
 
     if (missing.length > 0) {
-        console.error('\nError: Required environment variables are not set:');
-        missing.forEach(function(v) { console.error('   - ' + v); });
-        console.error('\nPlease set these variables in your .env file or environment.');
-        console.error('See .env.example for reference.\n');
-        process.exit(1);
+        console.warn('\nWarning: LLM configuration is incomplete:');
+        missing.forEach(function(v) { console.warn('   - ' + v); });
+        console.warn('\nThe server will still start. Configure them in Settings (右上角设置)');
+        console.warn('or in your .env file. See .env.example for reference.\n');
     }
 
     // Validate URL format
-    const baseUrl = process.env.LLM_API_BASE_URL;
-    if (!baseUrl.startsWith('http://') && !baseUrl.startsWith('https://')) {
-        console.error('\nError: LLM_API_BASE_URL must start with http:// or https://\n');
-        process.exit(1);
+    const baseUrl = effective.baseUrl || '';
+    if (baseUrl && !baseUrl.startsWith('http://') && !baseUrl.startsWith('https://')) {
+        console.warn('\nWarning: LLM_API_BASE_URL should start with http:// or https://\n');
     }
 
     console.log('Configuration validated');
@@ -111,10 +190,7 @@ function validateConfig() {
  */
 function loadConfig() {
     // Load .env file first
-    loadEnvFile();
-
-    // Validate required variables
-    validateConfig();
+    const envFileVars = loadEnvFile();
 
     // Load additional config from config.json if exists
     const configPath = path.join(process.cwd(), 'config', 'config.json');
@@ -127,6 +203,33 @@ function loadConfig() {
             console.warn('Warning: Could not parse config.json:', e.message);
         }
     }
+
+    // LLM 三项按「用户设置 > 项目 .env > 进程环境变量」解析。
+    // 其余配置项维持原有约定（环境变量 > .env > config.json > 默认值）。
+    const llmBase = { base_url: '', api_key: '', model: '' };
+    const llmBaseSources = { base_url: 'none', api_key: 'none', model: 'none' };
+    for (const f of LLM_FIELDS) {
+        if (envFileVars[f.env]) {
+            llmBase[f.json] = envFileVars[f.env];
+            llmBaseSources[f.json] = 'env_file';
+        } else if (process.env[f.env]) {
+            llmBase[f.json] = process.env[f.env];
+            llmBaseSources[f.json] = 'env';
+        }
+    }
+    const userLlm = readUserLlmSettings();
+    const llmEffective = { baseUrl: '', apiKey: '', model: '' };
+    const llmSources = { base_url: 'none', api_key: 'none', model: 'none' };
+    for (const f of LLM_FIELDS) {
+        if (userLlm[f.json]) {
+            llmEffective[f.config] = userLlm[f.json];
+            llmSources[f.json] = 'user';
+        } else {
+            llmEffective[f.config] = llmBase[f.json];
+            llmSources[f.json] = llmBaseSources[f.json];
+        }
+    }
+    validateConfig(llmEffective);
 
     // Build final config object
     const config = {
@@ -160,13 +263,18 @@ function loadConfig() {
             dir: fileConfig.users?.dir || path.join(process.cwd(), 'run', 'users')
         },
         llm: {
-            baseUrl: process.env.LLM_API_BASE_URL,
-            apiKey: process.env.LLM_API_KEY,
-            model: process.env.LLM_MODEL,
+            baseUrl: llmEffective.baseUrl,
+            apiKey: llmEffective.apiKey,
+            model: llmEffective.model,
             temperature: fileConfig.llm?.temperature || 0.3,
             maxTokens: envInt('LLM_MAX_TOKENS', fileConfig.llm?.maxTokens ?? 2000),
             timeout: envInt('LLM_TIMEOUT', fileConfig.llm?.timeout ?? 120)
         },
+        // 供设置页热更新使用：llmBase/llmBaseSources 是去掉用户覆盖后的
+        // .env/环境变量结果，清除用户覆盖时回落到这里。
+        llmBase,
+        llmBaseSources,
+        llmSources,
         logging: {
             level: process.env.LOG_LEVEL || fileConfig.logging?.level || 'info',
             maskSensitive: true
@@ -199,4 +307,68 @@ function getConfig() {
     return configInstance;
 }
 
-module.exports = { getConfig, loadConfig, validateConfig };
+/**
+ * 保存设置后刷新运行期 config.llm（LLMService 通过 getter 实时读它，无需重启）。
+ */
+function refreshLlmFromUserSettings(config) {
+    const user = readUserLlmSettings();
+    const sources = { base_url: 'none', api_key: 'none', model: 'none' };
+    for (const f of LLM_FIELDS) {
+        if (user[f.json]) {
+            config.llm[f.config] = user[f.json];
+            sources[f.json] = 'user';
+        } else {
+            config.llm[f.config] = (config.llmBase && config.llmBase[f.json]) || '';
+            sources[f.json] = (config.llmBaseSources && config.llmBaseSources[f.json]) || 'none';
+        }
+    }
+    config.llmSources = sources;
+    return user;
+}
+
+/**
+ * 给设置页的视图：llm 是当前生效值，user 是用户保存的覆盖项，
+ * sources 标明每个字段当前来源（user / env_file / env / none）。
+ */
+function getLlmSettingsView(config) {
+    const user = readUserLlmSettings();
+    const sources = { base_url: 'none', api_key: 'none', model: 'none' };
+    for (const f of LLM_FIELDS) {
+        sources[f.json] = user[f.json]
+            ? 'user'
+            : ((config.llmBaseSources && config.llmBaseSources[f.json]) || 'none');
+    }
+    return {
+        llm: {
+            base_url: config.llm.baseUrl || '',
+            api_key: config.llm.apiKey || '',
+            model: config.llm.model || ''
+        },
+        user: {
+            base_url: user.base_url || '',
+            api_key: user.api_key || '',
+            model: user.model || ''
+        },
+        sources
+    };
+}
+
+/**
+ * 保存用户 LLM 设置并立即生效。patch 中缺省的字段保持原值不变；
+ * 显式传空串表示清除该字段的用户覆盖，回落到 .env / 环境变量。
+ */
+function updateLlmSettings(config, patch) {
+    writeUserLlmSettings(patch || {});
+    refreshLlmFromUserSettings(config);
+    return getLlmSettingsView(config);
+}
+
+module.exports = {
+    getConfig,
+    loadConfig,
+    validateConfig,
+    readUserLlmSettings,
+    updateLlmSettings,
+    getLlmSettingsView,
+    USER_SETTINGS_PATH
+};

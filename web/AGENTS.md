@@ -11,7 +11,7 @@
 node src/server/index.js          # 前台运行
 ./bin/start.sh start              # 后台运行：start | stop | restart | status
 
-# 测试（node:test，当前 583 项：550 过 / 33 挂，红的原因见"约定与坑"的测试约定）
+# 测试（node:test，当前 586 项：553 过 / 33 挂，红的原因见"约定与坑"的测试约定）
 npm test                          # 跑 tests/unit/ 全部单元测试
 node tests/export.test.js         # 手动 PNG 渲染脚本（无断言，渲染到 /tmp 供肉眼检查）
 node tests/prompt-eval/eval.js    # 提示词类型识别评估器（48 用例，调真实 LLM，慢）
@@ -32,7 +32,7 @@ node tests/prompt-eval/eval.js    # 提示词类型识别评估器（48 用例�
 1. **`auth.js`（X-API-Key，部署级，可选）**：由 `API_AUTH_KEY` 环境变量开启。作用于全部 `/api/`，但**跳过 `/api/health` 与 `/api/auth/*`**--否则设了 `API_AUTH_KEY` 后浏览器登录链路断（前端 `apiFetch` 不送 `X-API-Key`）。默认部署（未设 `API_AUTH_KEY`）下此层透传。
 2. **`authUser.js`（Bearer token，用户登录态，必需）**：从 `Authorization: Bearer <token>` 提取，`userStore.verifyToken` 校验，成功注入 `req.user = username`，失败 401。仅作用于 `PROTECTED_USER_ROUTES`（见下）。`register`/`login`/`health`/`config` 不需要用户登录（`config` 仍受第 1 层 X-API-Key 约束）。
 
-`PROTECTED_USER_ROUTES`（`server/index.js`）：`/api/generate`、`/api/generate/stream`、`/api/regenerate`、`/api/export/png`、`/api/session`、`/api/session/check`、`/api/sessions`、`/api/auth/me`、`/api/auth/logout`。形参化的 `PATCH /api/session/:id/diagram` 走并列的 `PROTECTED_USER_ROUTE_PATTERNS`（正则 `^\/api\/session\/[^/]+\/diagram$`--路径含动态段，Set 无法承载），dispatch 时两类都查，PATCH 在 switch 的 default 分支落地。`regenerate`/`export/png` 同属"画图"语义，纳入保护以闭合"画图需先登录"的需求--否则默认部署下可被 curl 白嫖 LLM 或打 CPU。受保护路由在 switch 前先过 `authUser`，失败则 `headersSent` 短路，落不到 switch。
+`PROTECTED_USER_ROUTES`（`server/index.js`）：`/api/generate`、`/api/generate/stream`、`/api/regenerate`、`/api/export/png`、`/api/session`、`/api/session/check`、`/api/sessions`、`/api/auth/me`、`/api/auth/logout`、`/api/settings/llm`。形参化的 `PATCH /api/session/:id/diagram` 走并列的 `PROTECTED_USER_ROUTE_PATTERNS`（正则 `^\/api\/session\/[^/]+\/diagram$`--路径含动态段，Set 无法承载），dispatch 时两类都查，PATCH 在 switch 的 default 分支落地。`regenerate`/`export/png` 同属"画图"语义，纳入保护以闭合"画图需先登录"的需求--否则默认部署下可被 curl 白嫖 LLM 或打 CPU。受保护路由在 switch 前先过 `authUser`，失败则 `headersSent` 短路，落不到 switch。
 
 `/api/health` 的 LLM 探活是 opt-in（`HEALTH_CHECK_LLM=true`）：用 TCP 连接探针而非真实 chat 请求，air-gapped 慢模型下每次 health check 都打一次 completion 不现实。
 
@@ -113,5 +113,6 @@ node tests/prompt-eval/eval.js    # 提示词类型识别评估器（48 用例�
 - **路径穿越防御**：username 走 `^[a-zA-Z0-9_-]{3,32}$` 白名单、sessionId 走 UUID 正则（`isValidId`），sessionId 操作始终限定在当前用户的 `sessions/` 目录下，跨用户不可访问他人会话。
 - **Visio 导出必须 `htmlLabels:false`**：`@klyratech/mermaid-to-visio` 只解析 `<text>`，而画布上的 mermaid SVG 默认会把节点文字塞进 `<foreignObject><div>`，直接喂画布 SVG 会导出**空框**。必须在离屏 holder 里用 `mermaid.initialize({ flowchart: { htmlLabels: false } })` 重渲染一次，让文字变成 `<text>`。配置改完用 `getConfig()` 整盘快照 + try/finally 还回去，否则污染后续画布渲染。
 - **沿用周围的注释风格**：本代码库偏好解释**为什么**的注释（如 `envInt` 关于 NaN 与 `??` 的说明、`parseBody` 关于 buffer 拼合的理由、`max_tokens` 省略的原因、`login` 守卫位置的理由、`run/users/` 不清理的约束）。编辑时请保留。
-- **测试约定**：用 `node:test`，mock req/res 风格（见 `tests/unit/`）。`server/index.js` require 即 boot+listen 无法直接导入，涉及路由保护清单的测试用源码正则提取 + 真实 `authUser`+`createRouter` dispatch 组合（见 `protectedRoutes.edge.test.js`）；前端 DOM 逻辑有 jsdom 冒烟测试（`frontend*.smoke.test.js` 等）。**当前套件是红的**：583 项中 33 项失败，全部来自先于实现落下的测试--`editMessage.route.test.js`（测尚不存在的 `/api/message/edit` 路由）与 `frontendEditor.smoke.test.js`（测尚不存在的 `window.chat._installEditor`）；实现落地前不要为了"变绿"删测试或粉饰数字。另有 `tests/prompt-eval/`（提示词类型识别评估器，48 用例）、`tests/e2e/`、`tests/manual/`（手动冒烟文档）。
+- **测试约定**：用 `node:test`，mock req/res 风格（见 `tests/unit/`）。`server/index.js` require 即 boot+listen 无法直接导入，涉及路由保护清单的测试用源码正则提取 + 真实 `authUser`+`createRouter` dispatch 组合（见 `protectedRoutes.edge.test.js`）；前端 DOM 逻辑有 jsdom 冒烟测试（`frontend*.smoke.test.js` 等）。**当前套件是红的**：586 项中 33 项失败，全部来自先于实现落下的测试--`editMessage.route.test.js`（测尚不存在的 `/api/message/edit` 路由）与 `frontendEditor.smoke.test.js`（测尚不存在的 `window.chat._installEditor`）；实现落地前不要为了"变绿"删测试或粉饰数字。另有 `tests/prompt-eval/`（提示词类型识别评估器，48 用例）、`tests/e2e/`、`tests/manual/`（手动冒烟文档）。
 - **jsdom 依赖隐患**：`frontendButtons.smoke.test.js`、`frontendEditor.smoke.test.js`、`frontendSiteTheme.smoke.test.js` 三个文件 `require('jsdom')`，但 `package.json` 没有 `devDependencies` 声明、lock 文件也无记录--jsdom 只是碰巧装在本地 `node_modules`，fresh `npm ci` 后这些测试必挂。
+- LLM 三件套（`LLM_API_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`）的生效优先级：右上角"设置"保存的用户设置（`~/.processdown/settings.json`，隐藏目录 0700、文件 0600）> 项目 `.env` > 进程环境变量；保存后热更新 LLM 配置，无需重启。接口 `GET|POST /api/settings/llm` 受 Bearer 保护（`PROTECTED_USER_ROUTES`）。

@@ -41,7 +41,17 @@ const elements = {
     // 顶栏
     userBadge: document.getElementById('user-badge'),
     btnLogout: document.getElementById('btn-logout'),
-    btnSiteTheme: document.getElementById('btn-site-theme')
+    btnSettings: document.getElementById('btn-settings'),
+    btnSiteTheme: document.getElementById('btn-site-theme'),
+    // LLM 设置弹层
+    settingsMask: document.getElementById('settings-mask'),
+    settingsForm: document.getElementById('settings-form'),
+    settingsBaseUrl: document.getElementById('settings-base-url'),
+    settingsApiKey: document.getElementById('settings-api-key'),
+    settingsModel: document.getElementById('settings-model'),
+    settingsMessage: document.getElementById('settings-message'),
+    btnCloseSettings: document.getElementById('btn-close-settings'),
+    btnSettingsCancel: document.getElementById('btn-settings-cancel')
 };
 
 // Initialize Mermaid
@@ -150,6 +160,7 @@ function clearAuth() {
     localStorage.removeItem('pd_token');
     state.user = null;
     state.sessionId = null;
+    closeSettings();
     if (window.chat) window.chat.clear();
 }
 
@@ -483,8 +494,67 @@ async function loadApp() {
     await loadSessions();
 }
 
+// ---- LLM 设置弹层 ---------------------------------------------------------
+
+function closeSettings() {
+    if (!elements.settingsMask) return;
+    elements.settingsMask.hidden = true;
+    if (elements.settingsMessage) elements.settingsMessage.textContent = '';
+}
+
+async function openSettings() {
+    if (!elements.settingsMask) return;
+    elements.settingsMask.hidden = false;
+    if (elements.settingsMessage) elements.settingsMessage.textContent = '';
+    try {
+        const res = await apiFetch('/api/settings/llm');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || '加载设置失败');
+        const llm = data.llm || {};
+        elements.settingsBaseUrl.value = llm.base_url || '';
+        elements.settingsApiKey.value = llm.api_key || '';
+        elements.settingsModel.value = llm.model || '';
+    } catch (e) {
+        elements.settingsMessage.textContent = e.message || '加载设置失败';
+    }
+}
+
+async function handleSettingsSave(event) {
+    event.preventDefault();
+    const payload = {
+        base_url: elements.settingsBaseUrl.value.trim(),
+        api_key: elements.settingsApiKey.value.trim(),
+        model: elements.settingsModel.value.trim()
+    };
+    if (payload.base_url && !/^https?:\/\//i.test(payload.base_url)) {
+        elements.settingsMessage.textContent = 'LLM_API_BASE_URL 需以 http:// 或 https:// 开头';
+        return;
+    }
+    elements.settingsMessage.textContent = '';
+    try {
+        const res = await apiFetch('/api/settings/llm', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            elements.settingsMessage.textContent = data.message || '保存失败';
+            return;
+        }
+        closeSettings();
+        showToast('LLM 设置已保存', 'success');
+        loadConfig();
+    } catch (e) {
+        elements.settingsMessage.textContent = e.message || '保存失败';
+    }
+}
+
 // Keyboard shortcuts（全局：Ctrl+K 新建会话）
 function handleKeydown(e) {
+    if (e.key === 'Escape' && elements.settingsMask && !elements.settingsMask.hidden) {
+        closeSettings();
+        return;
+    }
     if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
         e.preventDefault();
         startNewSession();
@@ -498,6 +568,23 @@ function initEventListeners() {
         tab.addEventListener('click', () => switchLoginTab(tab.dataset.tab));
     });
     elements.btnLogout.addEventListener('click', handleLogout);
+    if (elements.btnSettings) {
+        elements.btnSettings.addEventListener('click', openSettings);
+    }
+    if (elements.btnCloseSettings) {
+        elements.btnCloseSettings.addEventListener('click', closeSettings);
+    }
+    if (elements.btnSettingsCancel) {
+        elements.btnSettingsCancel.addEventListener('click', closeSettings);
+    }
+    if (elements.settingsForm) {
+        elements.settingsForm.addEventListener('submit', handleSettingsSave);
+    }
+    if (elements.settingsMask) {
+        elements.settingsMask.addEventListener('click', (e) => {
+            if (e.target === elements.settingsMask) closeSettings();
+        });
+    }
     // 缺件守卫：与 applySiteTheme 的承诺一致，否则 HTML/JS 版本错配时这里的
     // TypeError 会炸掉 initEventListeners，登录遮罩永不出现
     if (elements.btnSiteTheme) {

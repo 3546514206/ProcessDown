@@ -11,5 +11,10 @@
 /web/run/
 /web/.claude/
 
-# desktop（Rust/Tauri 版本，预留）
+# desktop（Rust 版本）
 /desktop/target/
+/desktop/run/
+/desktop/.env
+/desktop/.cargo-home/
+/desktop/dist/
+/desktop/gen/

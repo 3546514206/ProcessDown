@@ -9,6 +9,7 @@
 
 const path = require('path');
 const logger = require('../utils/logger');
+const { getLlmSettingsView, updateLlmSettings: saveLlmSettings } = require('../config/loader');
 const GeneratorService = require('../services/generator');
 const ExportService = require('../services/export');
 const { SessionStore } = require('../services/sessionStore');
@@ -601,6 +602,91 @@ function createRouter(config) {
         },
 
         /**
+         * GET /api/settings/llm
+         * 读取 LLM 三项配置：llm 为当前生效值，user 为用户保存的覆盖项，
+         * sources 标明每个字段的来源（user / env_file / env / none）。
+         */
+        getLlmSettings(req, res) {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(getLlmSettingsView(config)));
+        },
+
+        /**
+         * POST /api/settings/llm
+         * 保存 LLM 三项配置到 ~/.processdown/settings.json 并立即生效。
+         * 字段值为空串表示清除该字段的用户覆盖（回落到 .env/环境变量）。
+         */
+        async updateLlmSettings(req, res) {
+            try {
+                const body = req.body;
+                if (!body || typeof body !== 'object' || Array.isArray(body)) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({
+                        error: 'Validation Error',
+                        message: 'Request body must be a JSON object'
+                    }));
+                    return;
+                }
+                const patch = {};
+                for (const key of ['base_url', 'api_key', 'model']) {
+                    if (key in body) {
+                        if (typeof body[key] !== 'string') {
+                            res.writeHead(400, { 'Content-Type': 'application/json' });
+                            res.end(JSON.stringify({
+                                error: 'Validation Error',
+                                message: `"${key}" must be a string`
+                            }));
+                            return;
+                        }
+                        patch[key] = body[key].trim();
+                    }
+                }
+                if (patch.base_url && !/^https?:\/\//i.test(patch.base_url)) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({
+                        error: 'Validation Error',
+                        message: 'LLM_API_BASE_URL must start with http:// or https://'
+                    }));
+                    return;
+                }
+                if (patch.base_url && patch.base_url.length > 2048) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({
+                        error: 'Validation Error',
+                        message: 'LLM_API_BASE_URL is too long'
+                    }));
+                    return;
+                }
+                if (patch.api_key && patch.api_key.length > 4096) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({
+                        error: 'Validation Error',
+                        message: 'LLM_API_KEY is too long'
+                    }));
+                    return;
+                }
+                if (patch.model && patch.model.length > 200) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({
+                        error: 'Validation Error',
+                        message: 'LLM_MODEL is too long'
+                    }));
+                    return;
+                }
+                const view = saveLlmSettings(config, patch);
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify(view));
+            } catch (error) {
+                logger.error('Failed to save LLM settings:', error && error.message);
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                    error: 'Update Failed',
+                    message: '保存设置失败，请检查 ~/.processdown 目录权限'
+                }));
+            }
+        },
+
+        /**
          * GET /api/health
          * Health check endpoint. LLM reachability probe is opt-in
          * (HEALTH_CHECK_LLM=true) because probing a slow air-gapped LLM
@@ -711,7 +797,10 @@ function llmErrorResponse(error, errorLabel) {
     const msg = (error && error.message) || '';
     let message = msg;
     let hint = '';
-    if (/Request failed|ECONNREFUSED|ENOTFOUND|ECONNRESET|ETIMEDOUT|Request timeout/i.test(msg)) {
+    if (/LLM 未配置/.test(msg)) {
+        message = 'LLM 服务未配置';
+        hint = '请在右上角“设置”中填写 LLM_API_BASE_URL、LLM_API_KEY、LLM_MODEL';
+    } else if (/Request failed|ECONNREFUSED|ENOTFOUND|ECONNRESET|ETIMEDOUT|Request timeout/i.test(msg)) {
         message = 'LLM 服务连接失败';
         hint = '请检查 LLM_API_BASE_URL（地址/端口）与 LLM 服务是否在运行';
     } else if (/API error|Failed to parse API response/i.test(msg)) {

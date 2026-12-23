@@ -70,12 +70,22 @@ function createThinkSplitter(onThinking, onContent) {
 
 class LLMService {
     constructor(config) {
-        this.baseUrl = config.llm.baseUrl;
-        this.apiKey = config.llm.apiKey;
-        this.model = config.llm.model;
-        this.temperature = config.llm.temperature;
-        this.maxTokens = config.llm.maxTokens;
-        this.timeout = config.llm.timeout * 1000; // Convert to ms
+        // 持有 config 引用而不是拷贝字段：设置页保存后 loader 会原地更新
+        // config.llm，下次调用无需重启服务即可生效。
+        this.config = config;
+    }
+
+    get baseUrl() { return this.config.llm.baseUrl; }
+    get apiKey() { return this.config.llm.apiKey; }
+    get model() { return this.config.llm.model; }
+    get temperature() { return this.config.llm.temperature; }
+    get maxTokens() { return this.config.llm.maxTokens; }
+    get timeout() { return this.config.llm.timeout * 1000; } // Convert to ms
+
+    ensureConfigured() {
+        if (!this.baseUrl || !this.apiKey || !this.model) {
+            throw new Error('LLM 未配置：请在右上角设置中填写 LLM_API_BASE_URL、LLM_API_KEY、LLM_MODEL');
+        }
     }
 
     /**
@@ -150,6 +160,7 @@ class LLMService {
      * Send chat completion request
      */
     async chat(messages, systemPrompt) {
+        this.ensureConfigured();
         const fullMessages = [];
 
         // Add system prompt if provided
@@ -195,6 +206,9 @@ class LLMService {
      * Does not throw; returns a status object instead.
      */
     async ping(timeoutMs = 2000) {
+        if (!this.baseUrl || !this.apiKey || !this.model) {
+            return { reachable: false, model: this.model, error: 'LLM 未配置' };
+        }
         const baseUrlObj = new URL(this.baseUrl);
         const port = parseInt(baseUrlObj.port) || (baseUrlObj.protocol === 'https:' ? 443 : 80);
         const host = baseUrlObj.hostname;
@@ -341,6 +355,7 @@ class LLMService {
      * 其余归 onContent。流结束 finalize 冲刷缓冲。max_tokens 省略规则与 chat 一致。
      */
     async chatStream(messages, systemPrompt, callbacks = {}, signal) {
+        this.ensureConfigured();
         const fullMessages = [];
         if (systemPrompt) {
             fullMessages.push({ role: 'system', content: systemPrompt });

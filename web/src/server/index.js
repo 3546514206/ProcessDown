@@ -53,7 +53,8 @@ const PROTECTED_USER_ROUTES = new Set([
     '/api/session/check',
     '/api/sessions',
     '/api/auth/me',
-    '/api/auth/logout'
+    '/api/auth/logout',
+    '/api/settings/llm'
 ]);
 
 // 形参化的保护路由（仅此一处用正则，避免给整条 dispatch 引入额外开销）
@@ -262,6 +263,17 @@ const server = http.createServer(async (req, res) => {
 
                 case '/api/auth/me':
                     api.me(req, res);
+                    break;
+
+                case '/api/settings/llm':
+                    if (req.method === 'POST' || req.method === 'PATCH') {
+                        await api.updateLlmSettings(req, res);
+                    } else if (req.method === 'GET') {
+                        api.getLlmSettings(req, res);
+                    } else {
+                        res.writeHead(405, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ error: 'Method Not Allowed' }));
+                    }
                     break;
 
                 case '/api/export/png':
